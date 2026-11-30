@@ -10373,13 +10373,75 @@
         }
       }
     },
+    "/patients/{patient_id}/health-setup": {
+      "parameters": [
+        {
+          "name": "patient_id",
+          "in": "path",
+          "required": true,
+          "description": "Id tài khoản người bệnh (UUID). Sai định dạng trả 422 `ValidationError`.",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "profile"
+        ],
+        "operationId": "getPatientHealthSetup",
+        "summary": "Read a linked patient's health onboarding snapshot",
+        "description": "Patient self (active health_data consent, not pending deletion) or an active linked family member with sharing_enabled=true and active family_sharing + health_data consents. Checked live against the database on every request via PEP (Scope.HEALTH_PROFILE, Action.READ, audit_self=true). Admin and unauthorized callers receive 403 khong_co_quyen. Audit allowed and denied attempts with minimal metadata; fail closed if audit or commit fails. No query parameters (returns 422 after PEP). Success has Cache-Control: no-store.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-health-scope": "ho_so_suc_khoe",
+        "x-health-audit-self": true,
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthSetupResponse"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/ProfileUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProfileForbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/HealthSetupValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ProfileInternalError"
+          }
+        }
+      }
+    },
     "/patients/{patient_id}/meal-suggestions": {
       "parameters": [
         {
           "name": "patient_id",
           "in": "path",
           "required": true,
-          "description": "Id tài khoản người bệnh (UUID), phải là chính người gọi. Sai định dạng trả 422 `ValidationError`.",
+          "description": "Id tài khoản người bệnh (UUID) của chính người gọi hoặc người bệnh đã liên kết chia sẻ. Sai định dạng trả 422 `ValidationError`.",
           "schema": {
             "type": "string",
             "format": "uuid"
@@ -10392,7 +10454,7 @@
         ],
         "operationId": "createMealSuggestions",
         "summary": "Gợi ý bữa ăn bằng AI cho người bệnh (PB37, Task 4.26)",
-        "description": "Tạo gợi ý cho một bữa: 1 món chính và tối đa 5 món thay thế, mỗi món có loại món, ảnh minh họa, lợi ích và nguyên liệu, kèm tab \"Nên tránh\" từ kiểm tra thuốc–thực phẩm tất định và lời miễn trừ.\n\n**Nguồn dữ liệu.** Thuốc đang dùng và bệnh nền: backend tự đọc từ hồ sơ. Dị ứng, hạn chế, sở thích: client gửi trong body ở mỗi request, backend không lưu. Backend gửi cho nhà cung cấp AI (Anthropic) chỉ tên hoạt chất, tên bệnh nền, thực phẩm cần tránh, dị ứng, hạn chế, sở thích, bữa ăn và (khi gợi ý lại) tên các món cũ cần tránh lặp; không gửi định danh người dùng.\n\n**Kiểm tra trước khi trả.** Output của AI được validate tất định: món chứa dị ứng hoặc thực phẩm cần tránh bị loại; lợi ích trỏ tới bệnh nền, dị ứng, hạn chế không có của người dùng hoặc nhắc tên thuốc bị loại; `dish_type` ngoài enum được thay bằng `khac`; không còn món mới nào thì trả 502 `llm_invalid_output`. AI không bao giờ quyết định có hay không có tương tác: `food_check` do engine tất định tính. kcal và định lượng là cho một người, một bữa.\n\n**Gợi ý lại (\"Gợi ý khác\").** Gửi `previous_suggestion_id`. Backend giữ tối đa 3 món của gợi ý trước (bỏ món chính cũ, giữ thứ tự gốc), kiểm lại từng món với dị ứng và `food_check` hiện tại, rồi chỉ yêu cầu AI sinh 3 món mới. Response: món mới trước (`is_new = true`), món giữ lại sau (`is_new = false`, giữ nguyên ảnh), tổng 1–6 món, tên không trùng. AI lỗi thì trả lỗi như bình thường, không bao giờ trả riêng món cũ. Mỗi lần gợi ý lại thành công lưu một bản ghi mới có tham chiếu tới gợi ý trước.\n\n**Giới hạn gợi ý lại.** Mỗi tài khoản tối đa 2 lần gợi ý lại thành công mỗi ngày (giờ `Asia/Ho_Chi_Minh`, gộp mọi bữa). Lần gợi ý lại lỗi (422, 502, 503) không bị tính. Hết lượt → 429 `refresh_limit_reached`. Hai request gợi ý lại gửi đồng thời không vượt được giới hạn: request vượt nhận 429. Response 200 luôn có `refreshes_remaining`.\n\n**Ảnh món.** Response không chờ ảnh. Món chưa có ảnh trả `image.status = pending`; Worker tìm ảnh ở kho ảnh (Pexels) chỉ bằng một cụm từ mô tả món, không kèm dữ liệu người dùng. Client hỏi lại trạng thái bằng `GET /meal-images?ids=...` và tải ảnh bằng `GET /meal-images/{image_id}`. Ảnh dùng chung theo món giữa mọi người dùng.\n\n**Quyền.** Chỉ chính người bệnh, có consent `ai_meal`, và không có yêu cầu xóa tài khoản đang chờ. Người thân (kể cả có liên kết và chia sẻ) và admin luôn nhận 403. Quyền kiểm lại ở mỗi request: rút consent có hiệu lực ngay ở request kế tiếp. Mỗi request được phép ghi nhật ký truy cập `allowed`; không ghi được nhật ký thì request thất bại, không trả gợi ý.\n\n**Thứ tự kiểm.** token (401) → body (422 `ValidationError`) → quyền (403) → `previous_suggestion_id` (422 `previous_suggestion_not_found`) → giới hạn gợi ý lại (429) → gọi AI. Request bị 401, 403, 422 hay 429 không bao giờ tốn một lần gọi AI.\n\n**Thời gian và gửi lại.** Backend trả trong khoảng 10 giây (AI quá 8 giây → 503 `llm_unavailable`); client đặt timeout ≥ 15 giây. Endpoint không idempotent: mỗi request thành công gọi AI một lần và lưu một bản ghi mới. \"Đổi món\" xoay vòng trên client, không gọi API. Client không tự động retry; sau 502/503 chỉ gửi lại khi người dùng chủ động. Không có khóa idempotency.\n\n**App của người dùng không cần lưu gợi ý vào bộ nhớ bền**; mọi response có `Cache-Control: no-store`.",
+        "description": "Tạo gợi ý cho một bữa: 1 món chính và tối đa 5 món thay thế, mỗi món có loại món, ảnh minh họa, lợi ích và nguyên liệu, kèm tab \"Nên tránh\" từ kiểm tra thuốc–thực phẩm tất định và lời miễn trừ.\n\n**Nguồn dữ liệu.** Thuốc đang dùng và bệnh nền: backend tự đọc từ hồ sơ. Dị ứng, hạn chế, sở thích: client gửi trong body ở mỗi request, backend không lưu. Backend gửi cho nhà cung cấp AI (Anthropic) chỉ tên hoạt chất, tên bệnh nền, thực phẩm cần tránh, dị ứng, hạn chế, sở thích, bữa ăn và (khi gợi ý lại) tên các món cũ cần tránh lặp; không gửi định danh người dùng.\n\n**Kiểm tra trước khi trả.** Output của AI được validate tất định: món chứa dị ứng hoặc thực phẩm cần tránh bị loại; lợi ích trỏ tới bệnh nền, dị ứng, hạn chế không có của người dùng hoặc nhắc tên thuốc bị loại; `dish_type` ngoài enum được thay bằng `khac`; không còn món mới nào thì trả 502 `llm_invalid_output`. AI không bao giờ quyết định có hay không có tương tác: `food_check` do engine tất định tính. kcal và định lượng là cho một người, một bữa.\n\n**Gợi ý lại (\"Gợi ý khác\").** Chỉ áp dụng cho chính người bệnh: gửi `previous_suggestion_id`. Backend giữ tối đa 3 món của gợi ý trước (bỏ món chính cũ, giữ thứ tự gốc), kiểm lại từng món với dị ứng và `food_check` hiện tại, rồi chỉ yêu cầu AI sinh 3 món mới. Response: món mới trước (`is_new = true`), món giữ lại sau (`is_new = false`, giữ nguyên ảnh), tổng 1–6 món, tên không trùng. Người thân gọi với `previous_suggestion_id` nhận 422 `previous_suggestion_not_found` mà không dò DB hay gọi AI.\n\n**Giới hạn gợi ý lại.** Mỗi tài khoản người bệnh tối đa 2 lần gợi ý lại thành công mỗi ngày (giờ `Asia/Ho_Chi_Minh`, gộp mọi bữa). Lần gợi ý lại lỗi (422, 502, 503) không bị tính. Hết lượt → 429 `refresh_limit_reached`. Hai request gợi ý lại gửi đồng thời không vượt được giới hạn: request vượt nhận 429. Với người thân (`caller_id != patient_id`), gợi ý chạy stateless (không ghi `meal_suggestions`, không đụng hạn mức người bệnh, trả `suggestion_id = 0` và `refreshes_remaining = 0`).\n\n**Ảnh món.** Response không chờ ảnh. Món chưa có ảnh trả `image.status = pending`; Worker tìm ảnh ở kho ảnh (Pexels) chỉ bằng một cụm từ mô tả món, không kèm dữ liệu người dùng. Client hỏi lại trạng thái bằng `GET /meal-images?ids=...` và tải ảnh bằng `GET /meal-images/{image_id}`. Ảnh dùng chung theo món giữa mọi người dùng.\n\n**Quyền.** Chính người bệnh (có consent `ai_meal`, không chờ xóa tài khoản) hoặc người thân có liên kết `active`, `sharing_enabled = true`, consent `family_sharing` và `ai_meal` còn hiệu lực, và người bệnh không chờ xóa tài khoản (PB39, Task 6.14). Admin, người lạ, hoặc thiếu/rút quyền nhận 403. Quyền kiểm lại từ DB ở mỗi request (không cache). Mỗi request được phép ghi nhật ký truy cập `allowed`; không ghi được nhật ký thì request thất bại, không trả gợi ý.\n\n**Thứ tự kiểm.** token (401) → body (422 `ValidationError`) → quyền (403) → `previous_suggestion_id` (422 `previous_suggestion_not_found`) → giới hạn gợi ý lại (429) → gọi AI. Request bị 401, 403, 422 hay 429 không bao giờ tốn một lần gọi AI.\n\n**Thời gian và gửi lại.** Backend trả trong khoảng 10 giây (AI quá 8 giây → 503 `llm_unavailable`); client đặt timeout ≥ 15 giây. Endpoint không idempotent: mỗi request thành công gọi AI một lần. \"Đổi món\" xoay vòng trên client, không gọi API. Client không tự động retry; sau 502/503 chỉ gửi lại khi người dùng chủ động. Không có khóa idempotency.\n\n**App của người dùng không cần lưu gợi ý vào bộ nhớ bền**; mọi response có `Cache-Control: no-store`.",
         "security": [
           {
             "bearerAuth": []
