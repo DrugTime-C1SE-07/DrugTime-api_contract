@@ -2049,6 +2049,73 @@
         ]
       }
     },
+    "/medications/search": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "operationId": "searchMedications",
+        "summary": "Tìm thuốc trong danh mục (alias của GET /catalog/medications)",
+        "description": "Alias của `GET /catalog/medications`. Dùng cùng tham số truy vấn `q`, `limit` và trả về `CatalogMedicationList`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "description": "Chuỗi tìm; phải có ít nhất một ký tự không phải khoảng trắng.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "pattern": "\\S"
+            },
+            "example": "amlo"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Số kết quả tối đa.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Kết quả tìm; `items` rỗng khi không có thuốc nào khớp.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogMedicationList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "description": "`q` thiếu, rỗng, toàn khoảng trắng hoặc dài quá 100 ký tự; `limit` ngoài 1–50.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/catalog/medications": {
       "get": {
         "tags": [
@@ -9101,6 +9168,280 @@
                 },
                 "example": {
                   "detail": "invalid_cursor"
+                }
+              }
+            }
+          }
+        },
+        "x-health-scope": "danh_sach_thuoc",
+        "x-health-audit-self": true
+      }
+    },
+    "/patients/{patient_id}/medications/{id}": {
+      "get": {
+        "tags": [
+          "medication"
+        ],
+        "operationId": "getLinkedPatientMedication",
+        "summary": "Xem chi tiết một thuốc của người bệnh (người thân/chính chủ)",
+        "description": "Mỗi request kiểm PEP từ DB (scope `danh_sach_thuoc`, ghi `access_logs` đồng bộ fail-closed). Nếu thuốc không thuộc `patient_id` hoặc đã xóa mềm trả 404 `user_medication_not_found`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Id thuốc của người bệnh (UserMedication.id)",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chi tiết thuốc của người bệnh.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMedication"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/UserMedicationNotFound"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "service_unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          }
+        },
+        "x-health-scope": "danh_sach_thuoc",
+        "x-health-audit-self": true
+      }
+    },
+    "/patients/{patient_id}/catalog/medications": {
+      "get": {
+        "tags": [
+          "medication"
+        ],
+        "operationId": "searchPatientCatalogMedications",
+        "summary": "Tra cứu danh mục thuốc theo patient_id (kiểm PEP + consent)",
+        "description": "Kiểm PEP (`danh_sach_thuoc`) trước khi tìm thuốc trong danh mục; ghi `access_logs` đồng bộ fail-closed.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "description": "Chuỗi tìm; phải có ít nhất một ký tự không phải khoảng trắng.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "pattern": "\\S"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Số kết quả tối đa.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Kết quả tìm thuốc trong danh mục.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogMedicationList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "service_unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          }
+        },
+        "x-health-scope": "danh_sach_thuoc",
+        "x-health-audit-self": true
+      }
+    },
+    "/patients/{patient_id}/catalog/medications/{id}": {
+      "get": {
+        "tags": [
+          "medication"
+        ],
+        "operationId": "getPatientCatalogMedication",
+        "summary": "Xem chi tiết thuốc danh mục theo patient_id (kiểm PEP + consent)",
+        "description": "Kiểm PEP (`danh_sach_thuoc`) trước khi đọc chi tiết thuốc trong danh mục; ghi `access_logs` đồng bộ fail-closed.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Id thuốc trong danh mục.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chi tiết thuốc trong danh mục.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogMedicationDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/CatalogMedicationNotFound"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "service_unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
                 }
               }
             }
