@@ -41,6 +41,10 @@
     {
       "name": "ai_meal",
       "description": "Gợi ý bữa ăn bằng AI cho người bệnh, kèm kiểm tra thuốc–thực phẩm tất định."
+    },
+    {
+      "name": "access",
+      "description": "Tra cứu nhật ký truy cập dữ liệu sức khỏe (PDPL 2025, Admin)."
     }
   ],
   "paths": {
@@ -11704,6 +11708,210 @@
         },
         "description": "Hủy trước scheduled_deletion_at; 204 kể cả khi đã hủy, 409 deletion_request_due nếu đã đến hạn. Không thay đổi liên kết hoặc consent. Cùng khóa với worker; chỉ trả thành công sau commit."
       }
+    },
+    "/admin/access-logs": {
+      "get": {
+        "tags": [
+          "access"
+        ],
+        "operationId": "listAccessLogs",
+        "summary": "Tra cứu nhật ký truy cập dữ liệu sức khỏe (Admin)",
+        "description": "Chỉ đọc nhật ký truy cập từ `access_logs`, sắp xếp mới nhất trước (`accessed_at DESC, id DESC`). Chỉ dành cho tài khoản Admin (QD-44); không ghi access_logs khi chỉ Admin tra cứu lịch sử.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Lọc theo UUID người bệnh."
+          },
+          {
+            "name": "actor_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Lọc theo UUID người thực hiện truy cập."
+          },
+          {
+            "name": "actor_role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AccessActorRole"
+            },
+            "description": "Lọc theo vai trò ghi nhận trong log."
+          },
+          {
+            "name": "data_scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AccessDataScope"
+            },
+            "description": "Lọc theo phạm vi dữ liệu sức khỏe."
+          },
+          {
+            "name": "result",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AccessResult"
+            },
+            "description": "Lọc theo kết quả (allowed/denied)."
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Thời điểm bắt đầu (bao gồm), ISO 8601."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Thời điểm kết thúc (bao gồm), ISO 8601."
+          },
+          {
+            "name": "skip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "Số bản ghi bỏ qua."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "Số bản ghi tối đa trên một trang."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Trang nhật ký truy cập (items và total).",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessLogPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc phiên không hợp lệ.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Chỉ Admin (`admin_only`).",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Tham số lọc, phân trang, khoảng thời gian hoặc body GET không hợp lệ.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Không thể truy vấn nhật ký truy cập (`service_unavailable`).",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -17050,6 +17258,115 @@
               null
             ],
             "description": "Nguồn dữ liệu: `dav_drugbank` Cơ sở dữ liệu dược Cục Quản lý Dược, `qd_5948` danh mục theo Quyết định 5948, `duoc_thu_qg` Dược thư Quốc gia Việt Nam; `null` khi nhập tay. Client tự đặt nhãn hiển thị."
+          }
+        }
+      },
+      "AccessActorRole": {
+        "type": "string",
+        "enum": [
+          "patient",
+          "family",
+          "admin",
+          "khong_co_quyen"
+        ],
+        "description": "Vai trò ghi nhận trong access_logs."
+      },
+      "AccessDataScope": {
+        "type": "string",
+        "enum": [
+          "ho_so_suc_khoe",
+          "danh_sach_thuoc",
+          "lich_su_tuan_thu",
+          "canh_bao_tuong_tac",
+          "goi_y_bua_an",
+          "danh_sach_benh_nhan_lien_ket"
+        ],
+        "description": "Phạm vi dữ liệu sức khỏe."
+      },
+      "AccessResult": {
+        "type": "string",
+        "enum": [
+          "allowed",
+          "denied"
+        ],
+        "description": "Kết quả kiểm quyền."
+      },
+      "AccessLogEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "actor_user_id",
+          "actor_name",
+          "actor_role",
+          "patient_user_id",
+          "patient_name",
+          "data_scope",
+          "result",
+          "rejection_reason",
+          "accessed_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "actor_user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actor_role": {
+            "$ref": "#/components/schemas/AccessActorRole"
+          },
+          "patient_user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "data_scope": {
+            "$ref": "#/components/schemas/AccessDataScope"
+          },
+          "result": {
+            "$ref": "#/components/schemas/AccessResult"
+          },
+          "rejection_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accessed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AccessLogPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessLogEntry"
+            }
+          },
+          "total": {
+            "type": "integer"
           }
         }
       }
