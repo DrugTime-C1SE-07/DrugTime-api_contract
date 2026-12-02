@@ -8326,6 +8326,227 @@
         }
       }
     },
+    "/patients/{patient_id}/food-interaction-checks": {
+      "parameters": [
+        {
+          "name": "patient_id",
+          "in": "path",
+          "required": true,
+          "description": "Id tài khoản người bệnh (UUID). Sai định dạng trả 422 `ValidationError`.",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "interaction"
+        ],
+        "operationId": "checkPatientFoodInteractions",
+        "summary": "Kiểm tra tương tác thuốc–thức ăn cho thuốc ứng viên của người bệnh (PB25, Task 4.06)",
+        "description": "Kiểm tra tương tác thuốc–thực phẩm/đồ uống cho thuốc ứng viên (trước khi lưu vào `user_medications` khi thêm hoặc sửa thuốc) hoặc danh sách thuốc chỉ định trong danh mục. Nếu cả `candidate_medication_id` và `medication_ids` đều bỏ trống/null, hệ thống kiểm tra toàn bộ thuốc đang dùng (chưa xoá, chưa ngừng) của `patient_id`. Nếu chỉ truyền `candidate_medication_id`, chỉ kiểm tra thuốc ứng viên đó; nếu truyền cả hai, kiểm tra hợp nhất không trùng lặp theo thứ tự giữ nguyên.\n\nMỗi thuốc được đối chiếu theo từng hoạt chất với quy tắc thuốc–thực phẩm **đang hiệu lực** ở thời điểm request (tất định, không dùng AI, không cache): quy tắc vừa sửa hay vừa xóa có hiệu lực ngay ở request kế tiếp. Trả về 3 trạng thái chuẩn `FoodInteractionStatus` (`co_tuong_tac`, `da_kiem_tra_khong_thay`, `khong_du_du_lieu`) và `disclaimer` bắt buộc (NFR03 / BR-17).\n\nNgười được phép: chính người bệnh (có consent `health_data`); người thân có liên kết `active`, người bệnh đang bật chia sẻ và có cả consent `health_data` và `family_sharing`. Quyền được kiểm lại từ DB ở mỗi request: rút consent, tắt chia sẻ hoặc huỷ liên kết có hiệu lực ngay ở request kế tiếp. Mỗi request được phép ghi nhật ký truy cập `allowed` (cả khi người bệnh tự kiểm tra); không ghi được nhật ký thì request thất bại (fail-closed), không trả dữ liệu.\n\nKhông có quyền: 403 `khong_co_quyen` (ghi nhật ký `denied` ở transaction riêng), kể cả **admin** (QD-32); hoặc `consent_revoked` khi người bệnh tự gọi mà chưa có consent `health_data` (ghi nhật ký `denied`). `patient_id` không ứng với tài khoản nào cũng trả 403 `khong_co_quyen` (không ghi nhật ký). Quyền được kiểm trước khi đọc danh mục, nên người không có quyền không bao giờ biết `candidate_medication_id` có tồn tại hay không.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-health-scope": "canh_bao_tuong_tac",
+        "x-health-audit-self": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FoodInteractionCheckRequest"
+              },
+              "examples": {
+                "candidate_only": {
+                  "summary": "Kiểm tra một thuốc ứng viên trước khi lưu",
+                  "value": {
+                    "candidate_medication_id": 1007
+                  }
+                },
+                "multiple_medications": {
+                  "summary": "Kiểm tra một danh sách thuốc danh mục",
+                  "value": {
+                    "medication_ids": [
+                      1007,
+                      1010
+                    ]
+                  }
+                },
+                "patient_active_medications": {
+                  "summary": "Kiểm tra toàn bộ thuốc đang dùng của người bệnh",
+                  "value": {}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Kết quả kiểm tra tương tác thuốc–thức ăn.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Không lưu dữ liệu sức khỏe trong cache.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoodInteractionCheckResponse"
+                },
+                "examples": {
+                  "found": {
+                    "summary": "Phát hiện tương tác thuốc–thức ăn mức 4 (Chống chỉ định)",
+                    "value": {
+                      "patient_id": "11111111-1111-4111-8111-111111111111",
+                      "as_of": "2026-12-02T10:15:00+07:00",
+                      "status": "co_tuong_tac",
+                      "medications": [
+                        {
+                          "medication": {
+                            "id": 1007,
+                            "name": "Metformin 500mg",
+                            "active_ingredient": "Metformin",
+                            "strength_text": "500 mg",
+                            "dosage_form": "Viên nén bao phim"
+                          },
+                          "status": "co_tuong_tac",
+                          "ingredients": [
+                            {
+                              "id": 501,
+                              "standard_name": "Metformin"
+                            }
+                          ],
+                          "warnings": [
+                            {
+                              "rule_id": 81,
+                              "version_id": 920,
+                              "ingredient": {
+                                "id": 501,
+                                "standard_name": "Metformin"
+                              },
+                              "food_to_avoid": "Rượu và đồ uống có cồn",
+                              "severity_level": 4,
+                              "reason": "Tăng nguy cơ nhiễm toan acid lactic cấp tính khi dùng Metformin cùng đồ uống có cồn.",
+                              "source": "Dược thư Quốc gia Việt Nam 2022"
+                            }
+                          ]
+                        }
+                      ],
+                      "disclaimer": "Thông tin chỉ mang tính tham khảo. Hãy hỏi bác sĩ hoặc dược sĩ trước khi thay đổi việc dùng thuốc hay ăn uống."
+                    }
+                  },
+                  "none_found": {
+                    "summary": "Đã kiểm tra, chưa thấy tương tác thuốc–thức ăn",
+                    "value": {
+                      "patient_id": "11111111-1111-4111-8111-111111111111",
+                      "as_of": "2026-12-02T10:15:00+07:00",
+                      "status": "da_kiem_tra_khong_thay",
+                      "medications": [
+                        {
+                          "medication": {
+                            "id": 1010,
+                            "name": "Paracetamol 500mg",
+                            "active_ingredient": "Paracetamol",
+                            "strength_text": "500 mg",
+                            "dosage_form": "Viên nén"
+                          },
+                          "status": "da_kiem_tra_khong_thay",
+                          "ingredients": [
+                            {
+                              "id": 510,
+                              "standard_name": "Paracetamol"
+                            }
+                          ],
+                          "warnings": []
+                        }
+                      ],
+                      "disclaimer": "Thông tin chỉ mang tính tham khảo. Hãy hỏi bác sĩ hoặc dược sĩ trước khi thay đổi việc dùng thuốc hay ăn uống."
+                    }
+                  },
+                  "insufficient_data": {
+                    "summary": "Thuốc chưa có hoạt chất trong danh mục",
+                    "value": {
+                      "patient_id": "11111111-1111-4111-8111-111111111111",
+                      "as_of": "2026-12-02T10:15:00+07:00",
+                      "status": "khong_du_du_lieu",
+                      "medications": [
+                        {
+                          "medication": {
+                            "id": 2051,
+                            "name": "Hoạt huyết dưỡng não",
+                            "active_ingredient": null,
+                            "strength_text": null,
+                            "dosage_form": "Viên bao đường"
+                          },
+                          "status": "khong_du_du_lieu",
+                          "ingredients": [],
+                          "warnings": []
+                        }
+                      ],
+                      "disclaimer": "Thông tin chỉ mang tính tham khảo. Hãy hỏi bác sĩ hoặc dược sĩ trước khi thay đổi việc dùng thuốc hay ăn uống."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "description": "`patient_id` không phải UUID, body chứa field lạ hoặc giá trị không hợp lệ (`ValidationError`), hoặc mã thuốc không tồn tại trong danh mục (`ErrorDetail` `catalog_medication_not_found`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorDetail"
+                    }
+                  ]
+                },
+                "examples": {
+                  "catalog_medication_not_found": {
+                    "summary": "Thuốc ứng viên không tồn tại trong danh mục",
+                    "value": {
+                      "detail": "catalog_medication_not_found"
+                    }
+                  },
+                  "validation_error": {
+                    "summary": "Giá trị trường không hợp lệ",
+                    "value": {
+                      "detail": [
+                        {
+                          "loc": [
+                            "body",
+                            "candidate_medication_id"
+                          ],
+                          "msg": "Input should be greater than or equal to 1",
+                          "type": "greater_than_equal"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/family/patients": {
       "get": {
         "tags": [
@@ -15890,6 +16111,107 @@
             "type": "string",
             "minLength": 1,
             "description": "Lời miễn trừ y khoa bắt buộc (BR-17), có trong mọi response 200. Client hiển thị nguyên văn, không tự thay câu khác. Giá trị hiện tại: \"Thông tin chỉ mang tính tham khảo. Hãy hỏi bác sĩ hoặc dược sĩ trước khi thay đổi việc dùng thuốc hay ăn uống.\""
+          }
+        }
+      },
+      "FoodInteractionCheckRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Yêu cầu kiểm tra tương tác thuốc–thực phẩm cho thuốc ứng viên hoặc danh sách thuốc danh mục (Task 4.06).",
+        "properties": {
+          "candidate_medication_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 1,
+            "description": "Id thuốc trong danh mục (`medications.id`) đang thêm hoặc sửa cần kiểm tra tương tác với thực phẩm/đồ uống."
+          },
+          "medication_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 50,
+            "items": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "description": "Danh sách id thuốc trong danh mục cần kiểm tra. Bỏ trống cả hai trường để kiểm tra toàn bộ thuốc đang dùng của người bệnh."
+          }
+        }
+      },
+      "FoodInteractionCheckMedicationResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "medication",
+          "status",
+          "ingredients",
+          "warnings"
+        ],
+        "description": "Kết quả kiểm tra tương tác thuốc–thực phẩm cho một thuốc danh mục (không yêu cầu đã lưu vào `user_medications`).",
+        "properties": {
+          "medication": {
+            "$ref": "#/components/schemas/CatalogMedicationSummary",
+            "description": "Thông tin thuốc trong danh mục (kể cả thuốc đã xoá mềm vẫn được đối chiếu theo hoạt chất)."
+          },
+          "status": {
+            "$ref": "#/components/schemas/FoodInteractionStatus"
+          },
+          "ingredients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActiveIngredientRef"
+            },
+            "description": "Các hoạt chất đã đối chiếu, sắp theo `standard_name`. Rỗng khi và chỉ khi `status` = `khong_du_du_lieu`."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FoodInteractionWarning"
+            },
+            "description": "Mọi quy tắc đang hiệu lực của mọi hoạt chất trong thuốc, sắp theo `severity_level` giảm dần (4 = Chống chỉ định cao nhất), rồi `food_to_avoid`, rồi `version_id` tăng dần. Khác rỗng khi và chỉ khi `status` = `co_tuong_tac`."
+          }
+        }
+      },
+      "FoodInteractionCheckResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "patient_id",
+          "as_of",
+          "status",
+          "medications",
+          "disclaimer"
+        ],
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Thời điểm kiểm tra, có offset `+07:00`. Kết quả tính lại ở mỗi request, không cache."
+          },
+          "status": {
+            "$ref": "#/components/schemas/FoodInteractionStatus",
+            "description": "Trạng thái tổng của báo cáo (xem quy tắc gộp ở `FoodInteractionStatus`)."
+          },
+          "medications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FoodInteractionCheckMedicationResult"
+            },
+            "description": "Danh sách kết quả từng thuốc theo thứ tự đã yêu cầu (hoặc theo thuốc đang dùng của người bệnh khi không truyền danh sách); rỗng khi không có thuốc nào."
+          },
+          "disclaimer": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Lời miễn trừ y khoa bắt buộc (BR-17 / NFR03), có trong mọi response 200. Giá trị hiện tại: \"Thông tin chỉ mang tính tham khảo. Hãy hỏi bác sĩ hoặc dược sĩ trước khi thay đổi việc dùng thuốc hay ăn uống.\""
           }
         }
       },
