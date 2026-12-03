@@ -45,6 +45,10 @@
     {
       "name": "access",
       "description": "Tra cứu nhật ký truy cập dữ liệu sức khỏe (PDPL 2025, Admin)."
+    },
+    {
+      "name": "health",
+      "description": "Kiểm tra tình trạng sống và sẵn sàng của dịch vụ."
     }
   ],
   "paths": {
@@ -12133,6 +12137,1109 @@
           }
         }
       }
+    },
+    "/admin/catalog/sync-runs": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "operationId": "listCatalogSyncRuns",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Admin: Lịch sử các lần chạy đồng bộ danh mục thuốc",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CatalogSyncSource"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CatalogSyncStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Một trang lịch sử đồng bộ danh mục.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSyncRunList"
+                },
+                "examples": {
+                  "page": {
+                    "value": {
+                      "items": [
+                        {
+                          "id": 12,
+                          "source": "dav_drugbank",
+                          "started_at": "2026-12-03T06:00:00+07:00",
+                          "finished_at": "2026-12-03T06:01:12+07:00",
+                          "status": "thanh_cong",
+                          "records_inserted": 10,
+                          "records_updated": 120,
+                          "records_failed": 0,
+                          "error_details": null,
+                          "triggered_by": "scheduler"
+                        }
+                      ],
+                      "total": 1,
+                      "limit": 20,
+                      "offset": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdminForbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/AdminQueryUnprocessable"
+          }
+        }
+      }
+    },
+    "/admin/catalog/sync": {
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "operationId": "triggerCatalogSync",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Admin: Kích hoạt đồng bộ danh mục thuốc thủ công",
+        "description": "Đưa tác vụ đồng bộ danh mục thuốc (`catalog.sync`) vào hàng đợi Celery với `triggered_by = admin_thu_cong`. Từ chối 409 nếu nguồn đang ở trạng thái `dang_chay`.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogSyncTriggerRequest"
+              },
+              "examples": {
+                "default": {
+                  "value": {
+                    "source": "dav_drugbank"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Đã đưa tác vụ đồng bộ vào hàng đợi.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSyncTriggerResponse"
+                },
+                "examples": {
+                  "queued": {
+                    "value": {
+                      "job_id": "2c8d0f8e-4e92-4b64-8c2d-9f4112f1a8b0",
+                      "source": "dav_drugbank",
+                      "status": "queued"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdminForbidden"
+          },
+          "409": {
+            "description": "Đã có tác vụ đồng bộ đang chạy cho nguồn này.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                },
+                "examples": {
+                  "already_running": {
+                    "value": {
+                      "detail": "sync_already_running"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dữ liệu request không hợp lệ hoặc nguồn chưa hỗ trợ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                },
+                "examples": {
+                  "validation": {
+                    "value": {
+                      "detail": [
+                        {
+                          "loc": [
+                            "body",
+                            "field"
+                          ],
+                          "msg": "Input should be valid",
+                          "type": "value_error"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Không thể gửi tác vụ vào hàng đợi Celery/Redis.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                },
+                "examples": {
+                  "queue_unavailable": {
+                    "value": {
+                      "detail": "sync_queue_unavailable"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/deletion-requests": {
+      "get": {
+        "tags": [
+          "consent"
+        ],
+        "operationId": "listPendingDataDeletionRequests",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Admin: Danh sách yêu cầu xóa dữ liệu đang chờ duyệt",
+        "parameters": [
+          {
+            "name": "skip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Một trang yêu cầu xóa dữ liệu chờ duyệt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingDataDeletionRequestPage"
+                },
+                "examples": {
+                  "page": {
+                    "value": {
+                      "items": [
+                        {
+                          "id": 7,
+                          "user_id": "6f1c2b8e-3d4a-4c1e-9b0a-2f7e5d9c1a33",
+                          "requested_at": "2026-12-03T06:30:00+07:00",
+                          "status": "cho_duyet"
+                        }
+                      ],
+                      "total": 1
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdminForbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/AdminQueryUnprocessable"
+          },
+          "503": {
+            "description": "Không thể đọc hàng chờ xóa dữ liệu.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                },
+                "examples": {
+                  "unavailable": {
+                    "value": {
+                      "detail": "service_unavailable"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/medications": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "operationId": "listAdminMedications",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Admin: Danh sách thuốc phân trang, hỗ trợ tìm kiếm",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Từ khóa tìm kiếm theo tên",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "name": "skip",
+            "in": "query",
+            "required": false,
+            "description": "Vị trí bắt đầu",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Số lượng bản ghi tối đa",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Một trang thuốc trong danh mục.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MedicationListResponse"
+                },
+                "examples": {
+                  "page": {
+                    "value": {
+                      "total": 1,
+                      "items": [
+                        {
+                          "id": 101,
+                          "name": "Paracetamol 500mg",
+                          "raw_active_ingredient": "Paracetamol",
+                          "strength_text": "500mg",
+                          "dosage_form": "Viên nén",
+                          "manufacturer_name": "DHG Pharma",
+                          "manufacturer_country": "Việt Nam",
+                          "packaging_spec": "Hộp 10 vỉ x 10 viên",
+                          "source": "dav_drugbank",
+                          "source_ref": "VD-12345-20",
+                          "deleted_at": null
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdminForbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/AdminQueryUnprocessable"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "operationId": "createAdminMedication",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Admin: Thêm thuốc mới vào danh mục",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MedicationCreate"
+              },
+              "examples": {
+                "basic": {
+                  "value": {
+                    "name": "Paracetamol 500mg",
+                    "raw_active_ingredient": "Paracetamol",
+                    "strength_text": "500mg",
+                    "dosage_form": "Viên nén"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Đã tạo thuốc trong danh mục.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MedicationResponse"
+                },
+                "examples": {
+                  "created": {
+                    "value": {
+                      "id": 101,
+                      "name": "Paracetamol 500mg",
+                      "raw_active_ingredient": "Paracetamol",
+                      "strength_text": "500mg",
+                      "dosage_form": "Viên nén",
+                      "manufacturer_name": null,
+                      "manufacturer_country": null,
+                      "packaging_spec": null,
+                      "source": null,
+                      "source_ref": null,
+                      "deleted_at": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdminForbidden"
+          },
+          "422": {
+            "description": "Dữ liệu không hợp lệ: `ValidationError`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                },
+                "examples": {
+                  "validation": {
+                    "value": {
+                      "detail": [
+                        {
+                          "loc": [
+                            "body",
+                            "field"
+                          ],
+                          "msg": "Input should be valid",
+                          "type": "value_error"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/medications/{med_id}": {
+      "parameters": [
+        {
+          "name": "med_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "operationId": "getAdminMedication",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Admin: Chi tiết một thuốc trong danh mục",
+        "responses": {
+          "200": {
+            "description": "Chi tiết thuốc.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MedicationResponse"
+                },
+                "examples": {
+                  "detail": {
+                    "value": {
+                      "id": 101,
+                      "name": "Paracetamol 500mg",
+                      "raw_active_ingredient": "Paracetamol",
+                      "strength_text": "500mg",
+                      "dosage_form": "Viên nén",
+                      "manufacturer_name": "DHG Pharma",
+                      "manufacturer_country": "Việt Nam",
+                      "packaging_spec": "Hộp 10 vỉ x 10 viên",
+                      "source": "dav_drugbank",
+                      "source_ref": "VD-12345-20",
+                      "deleted_at": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdminForbidden"
+          },
+          "404": {
+            "description": "Không tìm thấy thuốc.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                },
+                "examples": {
+                  "not_found": {
+                    "value": {
+                      "detail": "Medication not found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/AdminQueryUnprocessable"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "catalog"
+        ],
+        "operationId": "updateAdminMedication",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Admin: Cập nhật thông tin thuốc",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MedicationUpdate"
+              },
+              "examples": {
+                "rename": {
+                  "value": {
+                    "name": "Paracetamol 500mg (Cập nhật)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thuốc sau khi cập nhật.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MedicationResponse"
+                },
+                "examples": {
+                  "updated": {
+                    "value": {
+                      "id": 101,
+                      "name": "Paracetamol 500mg (Cập nhật)",
+                      "raw_active_ingredient": "Paracetamol",
+                      "strength_text": "500mg",
+                      "dosage_form": "Viên nén",
+                      "manufacturer_name": "DHG Pharma",
+                      "manufacturer_country": "Việt Nam",
+                      "packaging_spec": "Hộp 10 vỉ x 10 viên",
+                      "source": "dav_drugbank",
+                      "source_ref": "VD-12345-20",
+                      "deleted_at": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdminForbidden"
+          },
+          "404": {
+            "description": "Không tìm thấy thuốc.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                },
+                "examples": {
+                  "not_found": {
+                    "value": {
+                      "detail": "Medication not found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dữ liệu không hợp lệ: `ValidationError`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                },
+                "examples": {
+                  "validation": {
+                    "value": {
+                      "detail": [
+                        {
+                          "loc": [
+                            "body",
+                            "field"
+                          ],
+                          "msg": "Input should be valid",
+                          "type": "value_error"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "catalog"
+        ],
+        "operationId": "deleteAdminMedication",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Admin: Xóa mềm thuốc (đặt deleted_at)",
+        "responses": {
+          "204": {
+            "description": "Đã xóa mềm thuốc."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdminForbidden"
+          },
+          "404": {
+            "description": "Không tìm thấy thuốc.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                },
+                "examples": {
+                  "not_found": {
+                    "value": {
+                      "detail": "Medication not found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/AdminQueryUnprocessable"
+          }
+        }
+      }
+    },
+    "/health/live": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "operationId": "getHealthLive",
+        "security": [],
+        "summary": "Kiểm tra tiến trình API còn sống",
+        "description": "Liveness: tiến trình còn phục vụ được request.",
+        "responses": {
+          "200": {
+            "description": "Tiến trình đang hoạt động.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthLiveResponse"
+                },
+                "examples": {
+                  "ok": {
+                    "value": {
+                      "status": "ok"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "operationId": "getHealthReady",
+        "security": [],
+        "summary": "Kiểm tra mức sẵn sàng của hệ thống",
+        "description": "Readiness (CD4): database, Redis, heartbeat Worker.",
+        "responses": {
+          "200": {
+            "description": "Tất cả thành phần phụ thuộc sẵn sàng.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReadyResponse"
+                },
+                "examples": {
+                  "ready": {
+                    "value": {
+                      "database": true,
+                      "redis": true,
+                      "worker_heartbeat": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Ít nhất một thành phần phụ thuộc chưa sẵn sàng.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReadyResponse"
+                },
+                "examples": {
+                  "not_ready": {
+                    "value": {
+                      "database": true,
+                      "redis": false,
+                      "worker_heartbeat": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/device-tokens": {
+      "put": {
+        "tags": [
+          "identity"
+        ],
+        "operationId": "registerMyDeviceToken",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Đăng ký hoặc xoay vòng FCM device token của tài khoản hiện tại",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceTokenRegistration"
+              },
+              "examples": {
+                "register": {
+                  "value": {
+                    "fcm_token": "fcm_token_new_123",
+                    "platform": "android",
+                    "previous_fcm_token": "fcm_token_old_123"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Đã đăng ký hoặc cập nhật device token."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/PersonalAccountForbidden"
+          },
+          "409": {
+            "description": "FCM token đã thuộc tài khoản khác.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                },
+                "examples": {
+                  "in_use": {
+                    "value": {
+                      "detail": "device_token_in_use"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dữ liệu không hợp lệ: `ValidationError`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                },
+                "examples": {
+                  "validation": {
+                    "value": {
+                      "detail": [
+                        {
+                          "loc": [
+                            "body",
+                            "field"
+                          ],
+                          "msg": "Input should be valid",
+                          "type": "value_error"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "identity"
+        ],
+        "operationId": "unregisterMyDeviceToken",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Hủy đăng ký FCM device token của tài khoản hiện tại",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceTokenRemoval"
+              },
+              "examples": {
+                "remove": {
+                  "value": {
+                    "fcm_token": "fcm_token_new_123"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Đã hủy đăng ký device token (idempotent)."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/PersonalAccountForbidden"
+          },
+          "422": {
+            "description": "Dữ liệu không hợp lệ: `ValidationError`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                },
+                "examples": {
+                  "validation": {
+                    "value": {
+                      "detail": [
+                        {
+                          "loc": [
+                            "body",
+                            "field"
+                          ],
+                          "msg": "Input should be valid",
+                          "type": "value_error"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/notification-preferences": {
+      "get": {
+        "tags": [
+          "identity"
+        ],
+        "operationId": "getMyNotificationPreferences",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Lấy tùy chọn thông báo của tài khoản hiện tại",
+        "responses": {
+          "200": {
+            "description": "Tùy chọn thông báo hiện tại.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferences"
+                },
+                "examples": {
+                  "current": {
+                    "value": {
+                      "missed_dose_family_alerts": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/PersonalAccountForbidden"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "identity"
+        ],
+        "operationId": "updateMyNotificationPreferences",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Cập nhật tùy chọn thông báo của tài khoản hiện tại",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationPreferences"
+              },
+              "examples": {
+                "disable_family_alerts": {
+                  "value": {
+                    "missed_dose_family_alerts": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tùy chọn thông báo sau khi cập nhật.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferences"
+                },
+                "examples": {
+                  "updated": {
+                    "value": {
+                      "missed_dose_family_alerts": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/PersonalAccountForbidden"
+          },
+          "422": {
+            "description": "Dữ liệu không hợp lệ: `ValidationError`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                },
+                "examples": {
+                  "validation": {
+                    "value": {
+                      "detail": [
+                        {
+                          "loc": [
+                            "body",
+                            "field"
+                          ],
+                          "msg": "Input should be valid",
+                          "type": "value_error"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -17689,6 +18796,640 @@
           },
           "total": {
             "type": "integer"
+          }
+        }
+      },
+      "CatalogSyncSource": {
+        "type": "string",
+        "enum": [
+          "dav_drugbank",
+          "duoc_thu_qg"
+        ],
+        "description": "Nguồn đồng bộ danh mục thuốc."
+      },
+      "CatalogSyncStatus": {
+        "type": "string",
+        "enum": [
+          "dang_chay",
+          "thanh_cong",
+          "that_bai"
+        ],
+        "description": "Trạng thái một lần chạy đồng bộ danh mục."
+      },
+      "CatalogSyncTrigger": {
+        "type": "string",
+        "enum": [
+          "scheduler",
+          "admin_thu_cong"
+        ],
+        "description": "Tác nhân kích hoạt lần đồng bộ."
+      },
+      "CatalogSyncRunSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "source",
+          "started_at",
+          "finished_at",
+          "status",
+          "records_inserted",
+          "records_updated",
+          "records_failed",
+          "error_details",
+          "triggered_by"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "source": {
+            "$ref": "#/components/schemas/CatalogSyncSource"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/CatalogSyncStatus"
+          },
+          "records_inserted": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "records_updated": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "records_failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "error_details": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "triggered_by": {
+            "$ref": "#/components/schemas/CatalogSyncTrigger"
+          }
+        }
+      },
+      "CatalogSyncRunList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogSyncRunSummary"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "CatalogSyncTriggerRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "dav_drugbank"
+            ],
+            "default": "dav_drugbank",
+            "description": "Nguồn danh mục cần đồng bộ thủ công (hiện chỉ hỗ trợ `dav_drugbank`)."
+          }
+        }
+      },
+      "CatalogSyncTriggerResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "job_id",
+          "source",
+          "status"
+        ],
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source": {
+            "$ref": "#/components/schemas/CatalogSyncSource"
+          },
+          "status": {
+            "type": "string",
+            "const": "queued"
+          }
+        }
+      },
+      "PendingDataDeletionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "user_id",
+          "requested_at",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "const": "cho_duyet"
+          }
+        }
+      },
+      "PendingDataDeletionRequestPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/PendingDataDeletionRequest"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "MedicationCreate": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "raw_active_ingredient": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "strength_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dosage_form": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "manufacturer_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "manufacturer_country": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "packaging_spec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(dav_drugbank|qd_5948|duoc_thu_qg)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "MedicationUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "raw_active_ingredient": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "strength_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dosage_form": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "manufacturer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "manufacturer_country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "packaging_spec": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(dav_drugbank|qd_5948|duoc_thu_qg)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "MedicationResponse": {
+        "type": "object",
+        "required": [
+          "name",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "raw_active_ingredient": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "strength_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dosage_form": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "manufacturer_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "manufacturer_country": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "packaging_spec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(dav_drugbank|qd_5948|duoc_thu_qg)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "MedicationListResponse": {
+        "type": "object",
+        "required": [
+          "total",
+          "items"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MedicationResponse"
+            }
+          }
+        }
+      },
+      "HealthLiveResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok"
+          }
+        }
+      },
+      "HealthReadyResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "database",
+          "redis",
+          "worker_heartbeat"
+        ],
+        "properties": {
+          "database": {
+            "type": "boolean"
+          },
+          "redis": {
+            "type": "boolean"
+          },
+          "worker_heartbeat": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DeviceTokenRegistration": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "fcm_token",
+          "platform"
+        ],
+        "properties": {
+          "fcm_token": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S+$"
+          },
+          "platform": {
+            "type": "string",
+            "const": "android"
+          },
+          "previous_fcm_token": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^\\S+$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "DeviceTokenRemoval": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "fcm_token"
+        ],
+        "properties": {
+          "fcm_token": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S+$"
+          }
+        }
+      },
+      "NotificationPreferences": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "missed_dose_family_alerts"
+        ],
+        "properties": {
+          "missed_dose_family_alerts": {
+            "type": "boolean"
           }
         }
       }
