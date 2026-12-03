@@ -12926,10 +12926,10 @@
         "operationId": "getHealthReady",
         "security": [],
         "summary": "Kiểm tra mức sẵn sàng của hệ thống",
-        "description": "Readiness (CD4): database, Redis, heartbeat Worker.",
+        "description": "Readiness (CD4): database và heartbeat Worker. Redis chỉ là cache fail-open (CD10 §5): `redis` được báo trong response nhưng không làm readiness thất bại.",
         "responses": {
           "200": {
-            "description": "Tất cả thành phần phụ thuộc sẵn sàng.",
+            "description": "Database và heartbeat Worker sẵn sàng; `redis` có thể là `false` (cache fail-open).",
             "content": {
               "application/json": {
                 "schema": {
@@ -12948,7 +12948,7 @@
             }
           },
           "503": {
-            "description": "Ít nhất một thành phần phụ thuộc chưa sẵn sàng.",
+            "description": "Database hoặc heartbeat Worker chưa sẵn sàng.",
             "content": {
               "application/json": {
                 "schema": {
